@@ -1,4 +1,5 @@
-import { useState } from 'react';
+
+import { useEffect, useState } from 'react';
 import { useProfile, useUpdateProfile } from '../hooks/useProfile';
 import { useCurrentUser } from '../hooks/useAuth';
 import { useAuthStore } from '../store/authStore';
@@ -16,7 +17,8 @@ export default function Profile() {
   const { user } = useCurrentUser();
   const { user: storeUser } = useAuthStore();
   const currentUser = user || storeUser;
-  const { data: profile, isLoading } = useProfile();
+
+  const { data: profile, isLoading, isError } = useProfile();
   const updateProfile = useUpdateProfile();
 
   const [bio, setBio] = useState('');
@@ -25,62 +27,124 @@ export default function Profile() {
   const [isEditing, setIsEditing] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  // Initialize form with profile data
-  if (profile && !isEditing) {
-    setBio(profile.bio || '');
-    setInterests(profile.interests || []);
-    setAvatarUrl(profile.avatarUrl || '');
-  }
+  // Load profile data after rendering, not during rendering.
+  useEffect(() => {
+    if (profile && !isEditing) {
+      setBio(profile.bio || '');
+      setInterests(
+        Array.isArray(profile.interests) ? profile.interests : []
+      );
+      setAvatarUrl(profile.avatarUrl || '');
+    }
+  }, [profile, isEditing]);
 
   const toggleInterest = (interest: string) => {
-    setInterests(prev => prev.includes(interest)
-      ? prev.filter(i => i !== interest)
-      : [...prev, interest]
+    setInterests((previous) =>
+      previous.includes(interest)
+        ? previous.filter((item) => item !== interest)
+        : [...previous, interest]
     );
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleCancel = () => {
+    setBio(profile?.bio || '');
+    setInterests(
+      Array.isArray(profile?.interests) ? profile.interests : []
+    );
+    setAvatarUrl(profile?.avatarUrl || '');
+    setIsEditing(false);
+  };
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
     try {
-      await updateProfile.mutateAsync({ bio, interests, avatarUrl });
+      await updateProfile.mutateAsync({
+        bio,
+        interests,
+        avatarUrl
+      });
+
       setSaved(true);
       setIsEditing(false);
-      setTimeout(() => setSaved(false), 3000);
-    } catch (err) {
-      console.error('Failed to update profile:', err);
+
+      window.setTimeout(() => setSaved(false), 3000);
+    } catch (error) {
+      console.error('Failed to update profile:', error);
     }
   };
 
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="animate-pulse-soft text-valentine-600 text-lg">Loading profile...</div>
+        <div className="animate-pulse-soft text-valentine-600 text-lg">
+          Loading profile...
+        </div>
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="card p-6 text-center">
+        <h2 className="text-lg font-semibold text-valentine-900 dark:text-valentine-100">
+          Could not load your profile
+        </h2>
+        <p className="mt-2 text-valentine-600 dark:text-valentine-400">
+          Please refresh the page and try again.
+        </p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="btn btn-primary mt-4"
+        >
+          Refresh Page
+        </button>
       </div>
     );
   }
 
   return (
     <div className="max-w-2xl mx-auto space-y-8">
+
       {/* Profile Header */}
       <div className="card p-6 text-center">
         <div className="relative inline-block mb-4">
-          <div className="w-32 h-32 mx-auto rounded-full bg-valentine-100 dark:bg-valentine-800 flex items-center justify-center text-4xl font-bold text-valentine-600 dark:text-valentine-400 border-4 border-valentine-200 dark:border-valentine-700">
+          <div className="w-32 h-32 mx-auto rounded-full bg-valentine-100 dark:bg-valentine-800 flex items-center justify-center text-4xl font-bold text-valentine-600 dark:text-valentine-400 border-4 border-valentine-200 dark:border-valentine-700 overflow-hidden">
             {avatarUrl ? (
-              <img src={avatarUrl} alt="" className="w-full h-full rounded-full object-cover" />
+              <img
+                src={avatarUrl}
+                alt="Profile avatar"
+                className="w-full h-full rounded-full object-cover"
+              />
             ) : (
-              currentUser?.username.charAt(0).toUpperCase()
+              currentUser?.username?.charAt(0).toUpperCase() || '?'
             )}
           </div>
+
           {isEditing && (
             <label className="absolute bottom-0 right-0 bg-valentine-600 text-white p-2 rounded-full cursor-pointer hover:bg-valentine-700 transition-colors">
-              <input type="file" accept="image/*" className="sr-only" onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) {
-                  const reader = new FileReader();
-                  reader.onload = (event) => setAvatarUrl(event.target?.result as string);
-                  reader.readAsDataURL(file);
-                }
-              }} />
+              <input
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+
+                  if (file) {
+                    const reader = new FileReader();
+
+                    reader.onload = (result) => {
+                      if (typeof result.target?.result === 'string') {
+                        setAvatarUrl(result.target.result);
+                      }
+                    };
+
+                    reader.readAsDataURL(file);
+                  }
+                }}
+              />
+
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -92,6 +156,7 @@ export default function Profile() {
         <h1 className="text-2xl font-display font-bold text-valentine-900 dark:text-valentine-100">
           @{currentUser?.username}
         </h1>
+
         <p className="text-valentine-600 dark:text-valentine-400 mt-1">
           {currentUser?.isAdmin ? 'Administrator' : 'Participant'}
         </p>
@@ -108,8 +173,11 @@ export default function Profile() {
 
       {/* Profile Form */}
       <form onSubmit={handleSubmit} className="card p-6 space-y-6">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-valentine-900 dark:text-valentine-100">About You</h2>
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <h2 className="text-lg font-semibold text-valentine-900 dark:text-valentine-100">
+            About You
+          </h2>
+
           {!isEditing ? (
             <button
               type="button"
@@ -119,19 +187,15 @@ export default function Profile() {
               Edit Profile
             </button>
           ) : (
-            <>
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  setBio(profile?.bio || '');
-                  setInterests(profile?.interests || []);
-                  setAvatarUrl(profile?.avatarUrl || '');
-                  setIsEditing(false);
-                }}
+                onClick={handleCancel}
                 className="btn btn-ghost btn-sm"
               >
                 Cancel
               </button>
+
               <button
                 type="submit"
                 className="btn btn-primary btn-sm"
@@ -139,29 +203,36 @@ export default function Profile() {
               >
                 {updateProfile.isPending ? 'Saving...' : 'Save Changes'}
               </button>
-            </>
+            </div>
           )}
         </div>
 
+        {/* Bio */}
         <div>
-          <label htmlFor="bio" className="label">Bio</label>
+          <label htmlFor="bio" className="label">
+            Bio
+          </label>
+
           <textarea
             id="bio"
             value={bio}
-            onChange={(e) => setBio(e.target.value)}
+            onChange={(event) => setBio(event.target.value)}
             className="input min-h-[120px] resize-y"
             placeholder="Tell others about yourself (anonymous)..."
             maxLength={500}
             disabled={!isEditing}
             rows={4}
           />
+
           <p className="mt-1 text-xs text-valentine-500 dark:text-valentine-400 text-right">
             {bio.length}/500
           </p>
         </div>
 
+        {/* Interests */}
         <div>
           <label className="label">Interests</label>
+
           <div className="flex flex-wrap gap-2">
             {INTEREST_OPTIONS.map((interest) => (
               <button
@@ -179,22 +250,29 @@ export default function Profile() {
               </button>
             ))}
           </div>
+
           <p className="mt-1 text-xs text-valentine-500 dark:text-valentine-400">
-            {interests.length} selected {isEditing ? '(click to add/remove)' : ''}
+            {interests.length} selected
+            {isEditing ? ' (click to add/remove)' : ''}
           </p>
         </div>
 
+        {/* Avatar URL */}
         <div>
-          <label htmlFor="avatarUrl" className="label">Avatar URL (optional)</label>
+          <label htmlFor="avatarUrl" className="label">
+            Avatar URL (optional)
+          </label>
+
           <input
             id="avatarUrl"
             type="url"
             value={avatarUrl}
-            onChange={(e) => setAvatarUrl(e.target.value)}
+            onChange={(event) => setAvatarUrl(event.target.value)}
             className="input"
             placeholder="https://example.com/avatar.png"
             disabled={!isEditing}
           />
+
           <p className="mt-1 text-xs text-valentine-500 dark:text-valentine-400">
             Link to an avatar image. Not your real photo!
           </p>
@@ -209,6 +287,7 @@ export default function Profile() {
           </svg>
           Privacy Reminder
         </h3>
+
         <ul className="text-sm text-valentine-600 dark:text-valentine-400 space-y-1 list-disc list-inside">
           <li>Your username, bio, interests, and avatar are visible to your match</li>
           <li>Your real name and email are <strong>never</strong> shared</li>
