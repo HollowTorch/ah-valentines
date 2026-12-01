@@ -1,5 +1,5 @@
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { useEffect } from 'react';
+
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuthStore } from './store/authStore';
 import { useCurrentUser } from './hooks/useAuth';
 import Layout from './components/layout/Layout';
@@ -16,14 +16,22 @@ import AdminReports from './pages/AdminReports';
 import AdminSettings from './pages/AdminSettings';
 import './App.css';
 
-function ProtectedRoute({ children, adminOnly = false }: { children: React.ReactNode; adminOnly?: boolean }) {
+function ProtectedRoute({
+  children,
+  adminOnly = false,
+}: {
+  children: React.ReactNode;
+  adminOnly?: boolean;
+}) {
   const { isAuthenticated, isLoading } = useCurrentUser();
   const { user } = useAuthStore();
 
   if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-pulse-soft text-valentine-600">Loading...</div>
+        <div className="animate-pulse-soft text-valentine-600">
+          Loading...
+        </div>
       </div>
     );
   }
@@ -45,7 +53,9 @@ function PublicOnlyRoute({ children }: { children: React.ReactNode }) {
   if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-pulse-soft text-valentine-600">Loading...</div>
+        <div className="animate-pulse-soft text-valentine-600">
+          Loading...
+        </div>
       </div>
     );
   }
@@ -58,28 +68,14 @@ function PublicOnlyRoute({ children }: { children: React.ReactNode }) {
 }
 
 function PrivateLayout() {
-  const location = useLocation();
-  const { isLoading } = useCurrentUser();
-  const { checkAuth } = useAuthStore();
-
-  useEffect(() => {
-    if (isLoading) return;
-    checkAuth();
-  }, [location.pathname, checkAuth, isLoading]);
-
-  return <Layout />;
+  return (
+    <ProtectedRoute>
+      <Layout />
+    </ProtectedRoute>
+  );
 }
 
 function AdminLayout() {
-  const location = useLocation();
-  const { isLoading } = useCurrentUser();
-  const { checkAuth } = useAuthStore();
-
-  useEffect(() => {
-    if (isLoading) return;
-    checkAuth();
-  }, [location.pathname, checkAuth, isLoading]);
-
   return (
     <ProtectedRoute adminOnly>
       <Layout />
@@ -88,15 +84,6 @@ function AdminLayout() {
 }
 
 function PublicLayout() {
-  const location = useLocation();
-  const { isLoading } = useCurrentUser();
-  const { checkAuth } = useAuthStore();
-
-  useEffect(() => {
-    if (isLoading) return;
-    checkAuth();
-  }, [location.pathname, checkAuth, isLoading]);
-
   return (
     <PublicOnlyRoute>
       <Layout />
