@@ -147,6 +147,32 @@ class ApiClient {
     return response.data;
   }
 
+  async getMatchingPreferences() {
+    const response = await this.client.get('/api/matching/preferences');
+    return response.data;
+  }
+
+  async saveMatchingPreferences(data: {
+    age: number;
+    gender: 'MALE' | 'FEMALE';
+    preferredGender: 'MEN' | 'WOMEN' | 'EVERYONE';
+    minAge: number;
+    maxAge: number;
+  }) {
+    const response = await this.client.put('/api/matching/preferences', data);
+    return response.data;
+  }
+
+  async getMatchmakingRequest() {
+    const response = await this.client.get('/api/matching/request');
+    return response.data;
+  }
+
+  async cancelMatchmakingRequest() {
+    const response = await this.client.delete('/api/matching/request');
+    return response.data;
+  }
+
   // Chat Requests
   async sendChatRequest(matchId: string) {
     const response = await this.client.post('/api/chat/request', { matchId });
