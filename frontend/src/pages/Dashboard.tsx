@@ -1,46 +1,91 @@
+
 import { Link } from 'react-router-dom';
 import { useCurrentUser, useMatchedUsers } from '../hooks/useAuth';
 import { useMatches, useRequestChat } from '../hooks/useMatches';
 import { useChatRequests } from '../hooks/useChat';
 
+type MatchUser = {
+  id: string;
+  username: string;
+  profile: { avatarUrl: string | null } | null;
+};
+
+type Match = {
+  id: string;
+  user1Id: string;
+  user2Id: string;
+  status: string;
+  user1: MatchUser;
+  user2: MatchUser;
+};
+
+type ChatRequest = {
+  id: string;
+  fromUserId: string;
+  toUserId: string;
+  status: string;
+  matchId: string;
+  fromUser: { username: string };
+  toUser: { username: string };
+};
+
 export default function Dashboard() {
   const { user } = useCurrentUser();
   const { isLoading: matchesLoading } = useMatchedUsers();
-  const { data: matches } = useMatches();
-  const { data: chatRequests, refetch: refetchRequests } = useChatRequests();
+  const { data: matchStatus } = useMatches();
+  const { data: chatRequestsData, refetch: refetchRequests } = useChatRequests();
   const requestChat = useRequestChat();
 
-  const activeMatch = matches?.find((m: { status: string }) => m.status === 'ACTIVE');
-  const pendingMatch = matches?.find((m: { status: string }) => m.status === 'PENDING');
-  const myMatch = activeMatch || pendingMatch;
+  // The backend returns { match: Match | null }, not an array.
+  const myMatch: Match | null = matchStatus?.match ?? null;
 
-  const sentRequests = chatRequests?.filter((r: { fromUserId: string; toUserId: string; status: string }) => r.fromUserId === user?.id) || [];
-  const receivedRequests = chatRequests?.filter((r: { fromUserId: string; toUserId: string; status: string }) => r.toUserId === user?.id && r.status === 'PENDING') || [];
+  // Safely normalize the chat requests response.
+  const chatRequests: ChatRequest[] = Array.isArray(chatRequestsData)
+    ? chatRequestsData
+    : Array.isArray(chatRequestsData?.requests)
+      ? chatRequestsData.requests
+      : Array.isArray(chatRequestsData?.chatRequests)
+        ? chatRequestsData.chatRequests
+        : [];
 
-  const getMatchPartner = (match: { user1Id: string; user2Id: string; user1: { id: string; username: string; profile: { avatarUrl: string | null } | null }; user2: { id: string; username: string; profile: { avatarUrl: string | null } | null } }) => {
+  const sentRequests = chatRequests.filter(
+    (request) => request.fromUserId === user?.id
+  );
+
+  const receivedRequests = chatRequests.filter(
+    (request) =>
+      request.toUserId === user?.id && request.status === 'PENDING'
+  );
+
+  const getMatchPartner = (match: Match): MatchUser => {
     return match.user1Id === user?.id ? match.user2 : match.user1;
   };
 
   const handleRequestChat = async (matchId: string) => {
-    await requestChat.mutateAsync(matchId);
-    await refetchRequests();
+    try {
+      await requestChat.mutateAsync(matchId);
+      await refetchRequests();
+    } catch (error) {
+      console.error('Failed to request chat:', error);
+    }
   };
 
   const handleAcceptRequest = async (_requestId: string) => {
-    // This would call the accept mutation
-    // For now just refetch
+    // Acceptance functionality can be connected to the backend mutation here.
     await refetchRequests();
   };
 
   const handleDeclineRequest = async (_requestId: string) => {
-    // This would call the decline mutation
+    // Decline functionality can be connected to the backend mutation here.
     await refetchRequests();
   };
 
   if (matchesLoading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="animate-pulse-soft text-valentine-600 text-lg">Loading your dashboard...</div>
+        <div className="animate-pulse-soft text-valentine-600 text-lg">
+          Loading your dashboard...
+        </div>
       </div>
     );
   }
@@ -50,10 +95,15 @@ export default function Dashboard() {
       {/* Welcome Header */}
       <div className="text-center">
         <h1 className="text-3xl font-display font-bold text-valentine-900 dark:text-valentine-100">
-          Welcome, <span className="text-valentine-600 dark:text-valentine-400">@{user?.username}</span>
+          Welcome,{' '}
+          <span className="text-valentine-600 dark:text-valentine-400">
+            @{user?.username}
+          </span>
         </h1>
         <p className="text-valentine-600 dark:text-valentine-400 mt-2">
-          {myMatch ? 'You have a match!' : 'Waiting for the next matching round...'}
+          {myMatch
+            ? 'You have a match!'
+            : 'Waiting for the next matching round...'}
         </p>
       </div>
 
@@ -71,6 +121,7 @@ export default function Dashboard() {
             <div className="w-20 h-20 rounded-full bg-valentine-100 dark:bg-valentine-800 flex items-center justify-center text-3xl font-bold text-valentine-600 dark:text-valentine-400">
               {getMatchPartner(myMatch).username.charAt(0).toUpperCase()}
             </div>
+
             <div className="flex-1">
               <h3 className="text-xl font-semibold text-valentine-900 dark:text-valentine-100">
                 @{getMatchPartner(myMatch).username}
@@ -81,24 +132,29 @@ export default function Dashboard() {
                   : 'Match pending confirmation from admin.'}
               </p>
               <div className="mt-3 flex items-center gap-2">
-                <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium ${
-                  myMatch.status === 'ACTIVE'
-                    ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
-                    : 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400'
-                }`}>
+                <span
+                  className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium ${
+                    myMatch.status === 'ACTIVE'
+                      ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
+                      : 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400'
+                  }`}
+                >
                   {myMatch.status === 'ACTIVE' ? 'Active' : 'Pending'}
                 </span>
               </div>
             </div>
-            {myMatch.status === 'ACTIVE' && sentRequests.length === 0 && receivedRequests.length === 0 && (
-              <button
-                onClick={() => handleRequestChat(myMatch.id)}
-                disabled={requestChat.isPending}
-                className="btn btn-primary"
-              >
-                {requestChat.isPending ? 'Requesting...' : 'Request Chat'}
-              </button>
-            )}
+
+            {myMatch.status === 'ACTIVE' &&
+              sentRequests.length === 0 &&
+              receivedRequests.length === 0 && (
+                <button
+                  onClick={() => handleRequestChat(myMatch.id)}
+                  disabled={requestChat.isPending}
+                  className="btn btn-primary"
+                >
+                  {requestChat.isPending ? 'Requesting...' : 'Request Chat'}
+                </button>
+              )}
           </div>
         ) : (
           <div className="text-center py-12">
@@ -107,7 +163,9 @@ export default function Dashboard() {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
               </svg>
             </div>
-            <h3 className="text-lg font-medium text-valentine-900 dark:text-valentine-100 mb-2">No match yet</h3>
+            <h3 className="text-lg font-medium text-valentine-900 dark:text-valentine-100 mb-2">
+              No match yet
+            </h3>
             <p className="text-valentine-600 dark:text-valentine-400 mb-4">
               Admins will run the matching algorithm. Check back soon!
             </p>
@@ -127,26 +185,34 @@ export default function Dashboard() {
             </svg>
             Sent Chat Requests
           </h2>
+
           <div className="space-y-3">
-            {sentRequests.map((request: { id: string; toUser: { username: string }; status: string }) => (
+            {sentRequests.map((request) => (
               <div key={request.id} className="flex items-center justify-between p-4 bg-valentine-50 dark:bg-valentine-900/50 rounded-xl">
                 <div className="flex items-center gap-4">
                   <div className="w-12 h-12 rounded-full bg-valentine-100 dark:bg-valentine-800 flex items-center justify-center text-valentine-600 dark:text-valentine-400 font-bold">
                     {request.toUser.username.charAt(0).toUpperCase()}
                   </div>
                   <div>
-                    <p className="font-medium text-valentine-900 dark:text-valentine-100">@{request.toUser.username}</p>
+                    <p className="font-medium text-valentine-900 dark:text-valentine-100">
+                      @{request.toUser.username}
+                    </p>
                     <p className="text-sm text-valentine-500 dark:text-valentine-400">
-                      {request.status === 'PENDING' ? 'Waiting for response...' : request.status === 'ACCEPTED' ? 'Accepted - Start chatting!' : 'Declined'}
+                      {request.status === 'PENDING'
+                        ? 'Waiting for response...'
+                        : request.status === 'ACCEPTED'
+                          ? 'Accepted - Start chatting!'
+                          : 'Declined'}
                     </p>
                   </div>
                 </div>
+
                 <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium ${
                   request.status === 'PENDING'
                     ? 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400'
                     : request.status === 'ACCEPTED'
-                    ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
-                    : 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400'
+                      ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
+                      : 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400'
                 }`}>
                   {request.status}
                 </span>
@@ -165,18 +231,24 @@ export default function Dashboard() {
             </svg>
             Incoming Chat Requests
           </h2>
+
           <div className="space-y-3">
-            {receivedRequests.map((request: { id: string; fromUser: { username: string } }) => (
+            {receivedRequests.map((request) => (
               <div key={request.id} className="flex items-center justify-between p-4 bg-valentine-50 dark:bg-valentine-900/50 rounded-xl">
                 <div className="flex items-center gap-4">
                   <div className="w-12 h-12 rounded-full bg-valentine-100 dark:bg-valentine-800 flex items-center justify-center text-valentine-600 dark:text-valentine-400 font-bold">
                     {request.fromUser.username.charAt(0).toUpperCase()}
                   </div>
                   <div>
-                    <p className="font-medium text-valentine-900 dark:text-valentine-100">@{request.fromUser.username}</p>
-                    <p className="text-sm text-valentine-500 dark:text-valentine-400">Wants to chat with you</p>
+                    <p className="font-medium text-valentine-900 dark:text-valentine-100">
+                      @{request.fromUser.username}
+                    </p>
+                    <p className="text-sm text-valentine-500 dark:text-valentine-400">
+                      Wants to chat with you
+                    </p>
                   </div>
                 </div>
+
                 <div className="flex gap-2">
                   <button
                     onClick={() => handleAcceptRequest(request.id)}
@@ -198,42 +270,53 @@ export default function Dashboard() {
       )}
 
       {/* Active Chats */}
-      {sentRequests.some((r: { status: string }) => r.status === 'ACCEPTED') && (
+      {sentRequests.some((request) => request.status === 'ACCEPTED') && (
         <div className="card p-6">
           <h2 className="text-lg font-semibold text-valentine-900 dark:text-valentine-100 mb-4 flex items-center gap-2">
             <svg className="w-5 h-5 text-valentine-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8s-9-3.582-9-8 4.03-8 9-8 9 3.582 9 8z" />
             </svg>
             Active Conversations
           </h2>
+
           <div className="space-y-3">
-            {sentRequests.filter((r: { status: string }) => r.status === 'ACCEPTED').map((request: { id: string; matchId: string; toUser: { username: string } }) => (
-              <Link
-                key={request.id}
-                to={`/chat/${request.matchId}`}
-                className="flex items-center justify-between p-4 bg-valentine-50 dark:bg-valentine-900/50 rounded-xl hover:bg-valentine-100 dark:hover:bg-valentine-800/50 transition-colors"
-              >
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-full bg-valentine-100 dark:bg-valentine-800 flex items-center justify-center text-valentine-600 dark:text-valentine-400 font-bold">
-                    {request.toUser.username.charAt(0).toUpperCase()}
+            {sentRequests
+              .filter((request) => request.status === 'ACCEPTED')
+              .map((request) => (
+                <Link
+                  key={request.id}
+                  to={`/chat/${request.matchId}`}
+                  className="flex items-center justify-between p-4 bg-valentine-50 dark:bg-valentine-900/50 rounded-xl hover:bg-valentine-100 dark:hover:bg-valentine-800/50 transition-colors"
+                >
+                  <div className="flex items-center gap-4">
+                    <div className="w-12 h-12 rounded-full bg-valentine-100 dark:bg-valentine-800 flex items-center justify-center text-valentine-600 dark:text-valentine-400 font-bold">
+                      {request.toUser.username.charAt(0).toUpperCase()}
+                    </div>
+                    <div>
+                      <p className="font-medium text-valentine-900 dark:text-valentine-100">
+                        @{request.toUser.username}
+                      </p>
+                      <p className="text-sm text-valentine-500 dark:text-valentine-400">
+                        Tap to open chat
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="font-medium text-valentine-900 dark:text-valentine-100">@{request.toUser.username}</p>
-                    <p className="text-sm text-valentine-500 dark:text-valentine-400">Tap to open chat</p>
-                  </div>
-                </div>
-                <svg className="w-5 h-5 text-valentine-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                </svg>
-              </Link>
-            ))}
+
+                  <svg className="w-5 h-5 text-valentine-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                  </svg>
+                </Link>
+              ))}
           </div>
         </div>
       )}
 
       {/* Quick Actions */}
       <div className="card p-6">
-        <h2 className="text-lg font-semibold text-valentine-900 dark:text-valentine-100 mb-4">Quick Actions</h2>
+        <h2 className="text-lg font-semibold text-valentine-900 dark:text-valentine-100 mb-4">
+          Quick Actions
+        </h2>
+
         <div className="grid sm:grid-cols-2 gap-4">
           <Link to="/profile" className="btn btn-outline h-auto py-4 flex flex-col items-center gap-2">
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -241,6 +324,7 @@ export default function Dashboard() {
             </svg>
             <span>Edit Profile</span>
           </Link>
+
           <button className="btn btn-ghost h-auto py-4 flex flex-col items-center gap-2 text-valentine-600 hover:text-valentine-700">
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z" />
