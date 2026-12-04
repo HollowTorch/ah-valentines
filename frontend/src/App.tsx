@@ -1,6 +1,5 @@
 
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { useAuthStore } from './store/authStore';
 import { useCurrentUser } from './hooks/useAuth';
 import Layout from './components/layout/Layout';
 import Landing from './pages/Landing';
@@ -23,8 +22,7 @@ function ProtectedRoute({
   children: React.ReactNode;
   adminOnly?: boolean;
 }) {
-  const { isAuthenticated, isLoading } = useCurrentUser();
-  const { user } = useAuthStore();
+  const { user, isAuthenticated, isLoading } = useCurrentUser();
 
   if (isLoading) {
     return (
