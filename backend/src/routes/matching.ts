@@ -68,7 +68,7 @@ export async function matchingRoutes(fastify: FastifyInstance) {
     };
   });
 
-  // User: Submit a matchmaking request
+  // User: Submit a matchmaking request and automatically run matching
   fastify.post('/request', { preHandler: authMiddleware }, async (request, reply) => {
     const userId = request.user!.userId;
 
@@ -115,15 +115,28 @@ export async function matchingRoutes(fastify: FastifyInstance) {
       };
     }
 
-    const matchmakingRequest = await prisma.matchmakingRequest.upsert({
+    await prisma.matchmakingRequest.upsert({
       where: { userId },
       create: { userId },
       update: { status: MatchmakingRequestStatus.PENDING },
     });
 
+    const matchingResult = await runMatching();
+
+    const [updatedRequest, match] = await Promise.all([
+      prisma.matchmakingRequest.findUnique({
+        where: { userId },
+      }),
+      getUserMatch(userId),
+    ]);
+
     return {
-      request: matchmakingRequest,
-      message: 'Your matchmaking request has been submitted',
+      request: updatedRequest,
+      match,
+      matching: matchingResult,
+      message: match
+        ? 'A match has been found! Review their profile and respond to the match request.'
+        : 'Your request is in the matchmaking queue. We will look for a compatible user when another person requests a match.',
     };
   });
 
@@ -203,7 +216,7 @@ export async function matchingRoutes(fastify: FastifyInstance) {
     }
   });
 
-  // Admin: Run matchmaking
+  // Admin: Run matchmaking manually if needed
   fastify.post('/admin/run', { preHandler: adminMiddleware }, async () => {
     const result = await runMatching();
 
