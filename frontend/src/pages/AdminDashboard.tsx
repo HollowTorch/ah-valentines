@@ -42,12 +42,12 @@ export default function AdminDashboard() {
           Icon={HeartIcon}
           color="rose"
         />
-        <StatCard
-          title="Pending Requests"
-          value={stats?.pendingChatRequests || 0}
-          Icon={MessageIcon}
-          color="amber"
-        />
+       <StatCard
+  title="Pending Matches"
+  value={stats?.pendingMatches || 0}
+  Icon={MessageIcon}
+  color="amber"
+/>
         <StatCard
           title="Messages (24h)"
           value={stats?.messagesLast24h || 0}
