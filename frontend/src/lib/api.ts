@@ -316,16 +316,16 @@ class ApiClient {
     return response.data;
   }
 
-  async getAdminSettings() {
-    const response = await this.client.get('/api/admin/settings');
-    return response.data;
-  }
+async getAdminSettings() {
+  const response = await this.client.get('/api/admin/settings');
+  return response.data.settings ?? response.data;
+}
 
-  async updateAdminSettings(data: { registrationOpen?: boolean; matchingEnabled?: boolean; maxMatchesPerUser?: number; chatRequestExpiry?: number }) {
-    const response = await this.client.patch('/api/admin/settings', data);
-    return response.data;
-  }
-
+async updateAdminSettings(data: { registrationOpen?: boolean; matchingEnabled?: boolean;
+maxMatchesPerUser?: number; chatRequestExpiry?: number }) {
+  const response = await this.client.patch('/api/admin/settings', data);
+  return response.data.settings ?? response.data;
+}
  async runMatching() {
   const response = await this.client.post('/api/matching/admin/run', {});
   return response.data;
