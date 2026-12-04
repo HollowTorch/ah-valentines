@@ -1,7 +1,16 @@
 
 import { Link } from 'react-router-dom';
 import { useCurrentUser, useMatchedUsers } from '../hooks/useAuth';
-import { useMatches, useRequestChat } from '../hooks/useMatches';
+import {
+  useMatches,
+  useRequestChat,
+  useRespondToMatch,
+  useNotifications,
+  useUnreadNotificationCount,
+  useMarkNotificationRead,
+  useMarkAllNotificationsRead,
+  useRespondToChatRequest,
+} from '../hooks/useMatches';
 import { useChatRequests } from '../hooks/useChat';
 
 type MatchUser = {
@@ -14,6 +23,8 @@ type Match = {
   id: string;
   user1Id: string;
   user2Id: string;
+  user1Accepted: boolean;
+  user2Accepted: boolean;
   status: string;
   user1: MatchUser;
   user2: MatchUser;
@@ -29,17 +40,42 @@ type ChatRequest = {
   toUser: { username: string };
 };
 
+type Notification = {
+  id: string;
+  title: string;
+  message: string;
+  type: string;
+  matchId: string | null;
+  isRead: boolean;
+  createdAt: string;
+};
+
 export default function Dashboard() {
   const { user } = useCurrentUser();
   const { isLoading: matchesLoading } = useMatchedUsers();
+
   const { data: matchStatus } = useMatches();
   const { data: chatRequestsData, refetch: refetchRequests } = useChatRequests();
-  const requestChat = useRequestChat();
 
-  // The backend returns { match: Match | null }, not an array.
+  const requestChat = useRequestChat();
+  const respondToMatch = useRespondToMatch();
+  const respondToChatRequest = useRespondToChatRequest();
+
+  const { data: notificationsData } = useNotifications();
+  const { data: unreadData } = useUnreadNotificationCount();
+  const markNotificationRead = useMarkNotificationRead();
+  const markAllNotificationsRead = useMarkAllNotificationsRead();
+
   const myMatch: Match | null = matchStatus?.match ?? null;
 
-  // Safely normalize the chat requests response.
+  const notifications: Notification[] = Array.isArray(
+    notificationsData?.notifications
+  )
+    ? notificationsData.notifications
+    : [];
+
+  const unreadCount: number = unreadData?.count ?? 0;
+
   const chatRequests: ChatRequest[] = Array.isArray(chatRequestsData)
     ? chatRequestsData
     : Array.isArray(chatRequestsData?.requests)
@@ -61,6 +97,18 @@ export default function Dashboard() {
     return match.user1Id === user?.id ? match.user2 : match.user1;
   };
 
+  const hasAcceptedMatch = myMatch
+    ? myMatch.user1Id === user?.id
+      ? myMatch.user1Accepted
+      : myMatch.user2Accepted
+    : false;
+
+  const partnerAcceptedMatch = myMatch
+    ? myMatch.user1Id === user?.id
+      ? myMatch.user2Accepted
+      : myMatch.user1Accepted
+    : false;
+
   const handleRequestChat = async (matchId: string) => {
     try {
       await requestChat.mutateAsync(matchId);
@@ -70,14 +118,74 @@ export default function Dashboard() {
     }
   };
 
-  const handleAcceptRequest = async (_requestId: string) => {
-    // Acceptance functionality can be connected to the backend mutation here.
-    await refetchRequests();
+  const handleMatchResponse = async (accept: boolean) => {
+    if (!myMatch) return;
+
+    try {
+      await respondToMatch.mutateAsync({
+        matchId: myMatch.id,
+        accept,
+      });
+    } catch (error) {
+      console.error('Failed to respond to match:', error);
+    }
   };
 
-  const handleDeclineRequest = async (_requestId: string) => {
-    // Decline functionality can be connected to the backend mutation here.
-    await refetchRequests();
+  const handleChatRequestResponse = async (
+    requestId: string,
+    accept: boolean
+  ) => {
+    try {
+      await respondToChatRequest.mutateAsync({
+        requestId,
+        accept,
+      });
+      await refetchRequests();
+    } catch (error) {
+      console.error('Failed to respond to chat request:', error);
+    }
+  };
+
+  const handleNotificationClick = async (notification: Notification) => {
+    if (notification.isRead) return;
+
+    try {
+      await markNotificationRead.mutateAsync(notification.id);
+    } catch (error) {
+      console.error('Failed to mark notification as read:', error);
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    try {
+      await markAllNotificationsRead.mutateAsync();
+    } catch (error) {
+      console.error('Failed to mark notifications as read:', error);
+    }
+  };
+
+  const renderAvatar = (
+    profile: { avatarUrl: string | null } | null,
+    username: string,
+    size = 'w-20 h-20'
+  ) => {
+    if (profile?.avatarUrl) {
+      return (
+        <img
+          src={profile.avatarUrl}
+          alt={`${username}'s profile`}
+          className={`${size} rounded-full object-cover`}
+        />
+      );
+    }
+
+    return (
+      <div
+        className={`${size} rounded-full bg-valentine-100 dark:bg-valentine-800 flex items-center justify-center text-2xl font-bold text-valentine-600 dark:text-valentine-400`}
+      >
+        {username.charAt(0).toUpperCase()}
+      </div>
+    );
   };
 
   if (matchesLoading) {
@@ -100,49 +208,163 @@ export default function Dashboard() {
             @{user?.username}
           </span>
         </h1>
+
         <p className="text-valentine-600 dark:text-valentine-400 mt-2">
           {myMatch
-            ? 'You have a match!'
+            ? 'Check your match and respond to your requests.'
             : 'Waiting for the next matching round...'}
         </p>
       </div>
 
-      {/* Match Status Card */}
+      {/* Notifications */}
       <div className="card p-6">
-        <h2 className="text-lg font-semibold text-valentine-900 dark:text-valentine-100 mb-4 flex items-center gap-2">
-          <svg className="w-5 h-5 text-valentine-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-          </svg>
+        <div className="flex items-center justify-between gap-4 mb-4">
+          <h2 className="text-lg font-semibold text-valentine-900 dark:text-valentine-100 flex items-center gap-2">
+            Notifications
+            {unreadCount > 0 && (
+              <span className="px-2 py-1 rounded-full text-xs font-bold bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300">
+                {unreadCount} unread
+              </span>
+            )}
+          </h2>
+
+          {unreadCount > 0 && (
+            <button
+              onClick={handleMarkAllRead}
+              disabled={markAllNotificationsRead.isPending}
+              className="text-sm text-valentine-600 hover:text-valentine-800 dark:text-valentine-400"
+            >
+              {markAllNotificationsRead.isPending
+                ? 'Marking...'
+                : 'Mark all as read'}
+            </button>
+          )}
+        </div>
+
+        {notifications.length === 0 ? (
+          <p className="text-sm text-valentine-500 dark:text-valentine-400">
+            You don't have any notifications yet.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {notifications.map((notification) => (
+              <div
+                key={notification.id}
+                className={`p-4 rounded-xl border ${
+                  notification.isRead
+                    ? 'border-valentine-100 dark:border-valentine-800 bg-white dark:bg-valentine-950/30'
+                    : 'border-valentine-300 dark:border-valentine-700 bg-valentine-50 dark:bg-valentine-900/50'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex-1">
+                    <p className="font-semibold text-valentine-900 dark:text-valentine-100">
+                      {notification.title}
+                    </p>
+                    <p className="text-sm text-valentine-600 dark:text-valentine-400 mt-1">
+                      {notification.message}
+                    </p>
+                    <p className="text-xs text-valentine-400 mt-2">
+                      {new Date(notification.createdAt).toLocaleString()}
+                    </p>
+                  </div>
+
+                  {!notification.isRead && (
+                    <button
+                      onClick={() => handleNotificationClick(notification)}
+                      disabled={markNotificationRead.isPending}
+                      className="text-xs font-medium text-valentine-600 dark:text-valentine-400 hover:underline"
+                    >
+                      Mark read
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Match Status */}
+      <div className="card p-6">
+        <h2 className="text-lg font-semibold text-valentine-900 dark:text-valentine-100 mb-4">
           Your Match
         </h2>
 
         {myMatch ? (
-          <div className="flex items-center gap-6 p-4 bg-valentine-50 dark:bg-valentine-900/50 rounded-xl">
-            <div className="w-20 h-20 rounded-full bg-valentine-100 dark:bg-valentine-800 flex items-center justify-center text-3xl font-bold text-valentine-600 dark:text-valentine-400">
-              {getMatchPartner(myMatch).username.charAt(0).toUpperCase()}
-            </div>
+          <div className="flex flex-col sm:flex-row items-center gap-6 p-4 bg-valentine-50 dark:bg-valentine-900/50 rounded-xl">
+            {renderAvatar(
+              getMatchPartner(myMatch).profile,
+              getMatchPartner(myMatch).username
+            )}
 
-            <div className="flex-1">
+            <div className="flex-1 text-center sm:text-left">
               <h3 className="text-xl font-semibold text-valentine-900 dark:text-valentine-100">
                 @{getMatchPartner(myMatch).username}
               </h3>
-              <p className="text-valentine-600 dark:text-valentine-400 mt-1">
-                {myMatch.status === 'ACTIVE'
-                  ? 'Match confirmed! You can now send a chat request.'
-                  : 'Match pending confirmation from admin.'}
-              </p>
-              <div className="mt-3 flex items-center gap-2">
+
+              {myMatch.status === 'ACTIVE' ? (
+                <p className="text-green-700 dark:text-green-400 mt-1">
+                  Both of you accepted. Your match is confirmed!
+                </p>
+              ) : myMatch.status === 'PENDING' ? (
+                <p className="text-valentine-600 dark:text-valentine-400 mt-1">
+                  {hasAcceptedMatch && partnerAcceptedMatch
+                    ? 'Both accepted. Your match is being confirmed...'
+                    : hasAcceptedMatch
+                      ? `You accepted. Waiting for @${getMatchPartner(myMatch).username} to respond.`
+                      : partnerAcceptedMatch
+                        ? `@${getMatchPartner(myMatch).username} accepted. Your response is needed.`
+                        : 'You have a new match! Review the profile and accept or decline.'}
+                </p>
+              ) : (
+                <p className="text-valentine-600 dark:text-valentine-400 mt-1">
+                  This match has ended.
+                </p>
+              )}
+
+              <div className="mt-3 flex flex-wrap justify-center sm:justify-start gap-2">
                 <span
                   className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium ${
                     myMatch.status === 'ACTIVE'
-                      ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
-                      : 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400'
+                      ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                      : myMatch.status === 'PENDING'
+                        ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400'
+                        : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
                   }`}
                 >
-                  {myMatch.status === 'ACTIVE' ? 'Active' : 'Pending'}
+                  {myMatch.status}
                 </span>
+
+                {myMatch.status === 'PENDING' && (
+                  <span className="text-xs text-valentine-500 dark:text-valentine-400 py-1">
+                    You: {hasAcceptedMatch ? 'Accepted' : 'Not yet accepted'}
+                    {' · '}
+                    Partner: {partnerAcceptedMatch ? 'Accepted' : 'Not yet accepted'}
+                  </span>
+                )}
               </div>
             </div>
+
+            {myMatch.status === 'PENDING' && !hasAcceptedMatch && (
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  onClick={() => handleMatchResponse(true)}
+                  disabled={respondToMatch.isPending}
+                  className="btn btn-primary"
+                >
+                  {respondToMatch.isPending ? 'Please wait...' : 'Accept Match'}
+                </button>
+
+                <button
+                  onClick={() => handleMatchResponse(false)}
+                  disabled={respondToMatch.isPending}
+                  className="btn btn-outline"
+                >
+                  Decline
+                </button>
+              </div>
+            )}
 
             {myMatch.status === 'ACTIVE' &&
               sentRequests.length === 0 &&
@@ -163,12 +385,15 @@ export default function Dashboard() {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
               </svg>
             </div>
+
             <h3 className="text-lg font-medium text-valentine-900 dark:text-valentine-100 mb-2">
               No match yet
             </h3>
+
             <p className="text-valentine-600 dark:text-valentine-400 mb-4">
               Admins will run the matching algorithm. Check back soon!
             </p>
+
             <Link to="/profile" className="btn btn-outline">
               Complete Your Profile
             </Link>
@@ -176,88 +401,73 @@ export default function Dashboard() {
         )}
       </div>
 
-      {/* Chat Requests - Sent */}
+      {/* Sent Chat Requests */}
       {sentRequests.length > 0 && (
         <div className="card p-6">
-          <h2 className="text-lg font-semibold text-valentine-900 dark:text-valentine-100 mb-4 flex items-center gap-2">
-            <svg className="w-5 h-5 text-valentine-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-            </svg>
+          <h2 className="text-lg font-semibold text-valentine-900 dark:text-valentine-100 mb-4">
             Sent Chat Requests
           </h2>
 
           <div className="space-y-3">
             {sentRequests.map((request) => (
-              <div key={request.id} className="flex items-center justify-between p-4 bg-valentine-50 dark:bg-valentine-900/50 rounded-xl">
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-full bg-valentine-100 dark:bg-valentine-800 flex items-center justify-center text-valentine-600 dark:text-valentine-400 font-bold">
-                    {request.toUser.username.charAt(0).toUpperCase()}
-                  </div>
-                  <div>
-                    <p className="font-medium text-valentine-900 dark:text-valentine-100">
-                      @{request.toUser.username}
-                    </p>
-                    <p className="text-sm text-valentine-500 dark:text-valentine-400">
-                      {request.status === 'PENDING'
-                        ? 'Waiting for response...'
-                        : request.status === 'ACCEPTED'
-                          ? 'Accepted - Start chatting!'
-                          : 'Declined'}
-                    </p>
-                  </div>
+              <div
+                key={request.id}
+                className="flex items-center justify-between p-4 bg-valentine-50 dark:bg-valentine-900/50 rounded-xl"
+              >
+                <div>
+                  <p className="font-medium text-valentine-900 dark:text-valentine-100">
+                    @{request.toUser.username}
+                  </p>
+                  <p className="text-sm text-valentine-500 dark:text-valentine-400">
+                    {request.status === 'PENDING'
+                      ? 'Waiting for response...'
+                      : request.status === 'ACCEPTED'
+                        ? 'Accepted - Start chatting!'
+                        : 'Declined'}
+                  </p>
                 </div>
 
-                <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium ${
-                  request.status === 'PENDING'
-                    ? 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400'
-                    : request.status === 'ACCEPTED'
-                      ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
-                      : 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400'
-                }`}>
-                  {request.status}
-                </span>
+                <span className="text-xs font-medium">{request.status}</span>
               </div>
             ))}
           </div>
         </div>
       )}
 
-      {/* Chat Requests - Received */}
+      {/* Received Chat Requests */}
       {receivedRequests.length > 0 && (
         <div className="card p-6">
-          <h2 className="text-lg font-semibold text-valentine-900 dark:text-valentine-100 mb-4 flex items-center gap-2">
-            <svg className="w-5 h-5 text-valentine-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-            </svg>
+          <h2 className="text-lg font-semibold text-valentine-900 dark:text-valentine-100 mb-4">
             Incoming Chat Requests
           </h2>
 
           <div className="space-y-3">
             {receivedRequests.map((request) => (
-              <div key={request.id} className="flex items-center justify-between p-4 bg-valentine-50 dark:bg-valentine-900/50 rounded-xl">
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-full bg-valentine-100 dark:bg-valentine-800 flex items-center justify-center text-valentine-600 dark:text-valentine-400 font-bold">
-                    {request.fromUser.username.charAt(0).toUpperCase()}
-                  </div>
-                  <div>
-                    <p className="font-medium text-valentine-900 dark:text-valentine-100">
-                      @{request.fromUser.username}
-                    </p>
-                    <p className="text-sm text-valentine-500 dark:text-valentine-400">
-                      Wants to chat with you
-                    </p>
-                  </div>
+              <div
+                key={request.id}
+                className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 bg-valentine-50 dark:bg-valentine-900/50 rounded-xl"
+              >
+                <div>
+                  <p className="font-medium text-valentine-900 dark:text-valentine-100">
+                    @{request.fromUser.username}
+                  </p>
+                  <p className="text-sm text-valentine-500 dark:text-valentine-400">
+                    Wants to chat with you
+                  </p>
                 </div>
 
                 <div className="flex gap-2">
                   <button
-                    onClick={() => handleAcceptRequest(request.id)}
+                    onClick={() => handleChatRequestResponse(request.id, true)}
+                    disabled={respondToChatRequest.isPending}
                     className="btn btn-primary btn-sm"
                   >
                     Accept
                   </button>
+
                   <button
-                    onClick={() => handleDeclineRequest(request.id)}
+                    onClick={() => handleChatRequestResponse(request.id, false)}
+                    disabled={respondToChatRequest.isPending}
                     className="btn btn-outline btn-sm"
                   >
                     Decline
@@ -269,13 +479,10 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* Active Chats */}
+      {/* Active Conversations */}
       {sentRequests.some((request) => request.status === 'ACCEPTED') && (
         <div className="card p-6">
-          <h2 className="text-lg font-semibold text-valentine-900 dark:text-valentine-100 mb-4 flex items-center gap-2">
-            <svg className="w-5 h-5 text-valentine-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8s-9-3.582-9-8 4.03-8 9-8 9 3.582 9 8z" />
-            </svg>
+          <h2 className="text-lg font-semibold text-valentine-900 dark:text-valentine-100 mb-4">
             Active Conversations
           </h2>
 
@@ -288,23 +495,16 @@ export default function Dashboard() {
                   to={`/chat/${request.matchId}`}
                   className="flex items-center justify-between p-4 bg-valentine-50 dark:bg-valentine-900/50 rounded-xl hover:bg-valentine-100 dark:hover:bg-valentine-800/50 transition-colors"
                 >
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-full bg-valentine-100 dark:bg-valentine-800 flex items-center justify-center text-valentine-600 dark:text-valentine-400 font-bold">
-                      {request.toUser.username.charAt(0).toUpperCase()}
-                    </div>
-                    <div>
-                      <p className="font-medium text-valentine-900 dark:text-valentine-100">
-                        @{request.toUser.username}
-                      </p>
-                      <p className="text-sm text-valentine-500 dark:text-valentine-400">
-                        Tap to open chat
-                      </p>
-                    </div>
+                  <div>
+                    <p className="font-medium text-valentine-900 dark:text-valentine-100">
+                      @{request.toUser.username}
+                    </p>
+                    <p className="text-sm text-valentine-500 dark:text-valentine-400">
+                      Tap to open chat
+                    </p>
                   </div>
 
-                  <svg className="w-5 h-5 text-valentine-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                  </svg>
+                  <span className="text-valentine-400">Open chat →</span>
                 </Link>
               ))}
           </div>
@@ -318,17 +518,14 @@ export default function Dashboard() {
         </h2>
 
         <div className="grid sm:grid-cols-2 gap-4">
-          <Link to="/profile" className="btn btn-outline h-auto py-4 flex flex-col items-center gap-2">
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-            </svg>
+          <Link
+            to="/profile"
+            className="btn btn-outline h-auto py-4 flex flex-col items-center gap-2"
+          >
             <span>Edit Profile</span>
           </Link>
 
           <button className="btn btn-ghost h-auto py-4 flex flex-col items-center gap-2 text-valentine-600 hover:text-valentine-700">
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z" />
-            </svg>
             <span>Safety Center</span>
           </button>
         </div>

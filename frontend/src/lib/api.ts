@@ -1,3 +1,4 @@
+
 import axios, { AxiosError, type AxiosInstance, type InternalAxiosRequestConfig } from 'axios';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
@@ -48,7 +49,7 @@ class ApiClient {
     );
   }
 
-  private async refreshToken(): Promise<string | null> {
+  private async refreshToken(): Promise<string> {
     if (this.refreshPromise) return this.refreshPromise;
 
     this.refreshPromise = (async () => {
@@ -61,8 +62,8 @@ class ApiClient {
         const { accessToken } = response.data;
         localStorage.setItem('accessToken', accessToken);
         return accessToken;
-      } catch {
-        return null;
+      } catch (error) {
+        throw error;
       } finally {
         this.refreshPromise = null;
       }
@@ -142,6 +143,16 @@ class ApiClient {
     return response.data;
   }
 
+  // Accept or decline a match request.
+  // This is separate from accepting a chat request.
+  async respondToMatch(matchId: string, accept: boolean) {
+    const response = await this.client.post(
+      `/api/matching/${matchId}/respond`,
+      { accept }
+    );
+    return response.data;
+  }
+
   async endMatch(matchId: string, reason?: string) {
     const response = await this.client.post(`/api/matching/${matchId}/end`, { reason });
     return response.data;
@@ -170,6 +181,29 @@ class ApiClient {
 
   async cancelMatchmakingRequest() {
     const response = await this.client.delete('/api/matching/request');
+    return response.data;
+  }
+
+  // Notifications
+  async getNotifications() {
+    const response = await this.client.get('/api/notifications');
+    return response.data;
+  }
+
+  async getUnreadNotificationCount() {
+    const response = await this.client.get('/api/notifications/unread/count');
+    return response.data;
+  }
+
+  async markNotificationRead(notificationId: string) {
+    const response = await this.client.patch(
+      `/api/notifications/${notificationId}/read`
+    );
+    return response.data;
+  }
+
+  async markAllNotificationsRead() {
+    const response = await this.client.patch('/api/notifications/read-all');
     return response.data;
   }
 
@@ -271,10 +305,10 @@ class ApiClient {
   }
 
   // Admin
- async getAdminStats() {
-  const response = await this.client.get('/api/admin/stats');
-  return response.data.stats ?? response.data;
-}
+  async getAdminStats() {
+    const response = await this.client.get('/api/admin/stats');
+    return response.data.stats ?? response.data;
+  }
 
   async getAdminUsers(params: { page: number; limit: number; search?: string; status?: string }) {
     const response = await this.client.get('/api/admin/users', { params });
@@ -316,20 +350,25 @@ class ApiClient {
     return response.data;
   }
 
-async getAdminSettings() {
-  const response = await this.client.get('/api/admin/settings');
-  return response.data.settings ?? response.data;
-}
+  async getAdminSettings() {
+    const response = await this.client.get('/api/admin/settings');
+    return response.data.settings ?? response.data;
+  }
 
-async updateAdminSettings(data: { registrationOpen?: boolean; matchingEnabled?: boolean;
-maxMatchesPerUser?: number; chatRequestExpiry?: number }) {
-  const response = await this.client.patch('/api/admin/settings', data);
-  return response.data.settings ?? response.data;
-}
- async runMatching() {
-  const response = await this.client.post('/api/matching/admin/run', {});
-  return response.data;
-}
+  async updateAdminSettings(data: {
+    registrationOpen?: boolean;
+    matchingEnabled?: boolean;
+    maxMatchesPerUser?: number;
+    chatRequestExpiry?: number;
+  }) {
+    const response = await this.client.patch('/api/admin/settings', data);
+    return response.data.settings ?? response.data;
+  }
+
+  async runMatching() {
+    const response = await this.client.post('/api/matching/admin/run', {});
+    return response.data;
+  }
 
   getWsUrl(): string {
     return WS_URL;

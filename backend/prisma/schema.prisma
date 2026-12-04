@@ -8,6 +8,7 @@ datasource db {
 }
 
 model User {
+  notifications      Notification[]
   id              String    @id @default(cuid())
   username        String    @unique
   email           String    @unique
@@ -48,6 +49,8 @@ model Profile {
 }
 
 model Match {
+   user1Accepted Boolean @default(false)
+   user2Accepted Boolean @default(false)
   id        String      @id @default(cuid())
   user1Id   String
   user2Id   String
@@ -66,6 +69,20 @@ model Match {
   @@unique([user1Id, user2Id])
   @@index([user1Id, status])
   @@index([user2Id, status])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  title     String
+  message   String   @db.Text
+  matchId   String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead, createdAt])
 }
 
 enum MatchStatus {

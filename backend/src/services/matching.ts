@@ -5,6 +5,7 @@ import {
   MatchmakingRequestStatus,
   PreferredGender,
   Gender,
+  Prisma,
 } from '@prisma/client';
 
 type Candidate = {
@@ -222,25 +223,49 @@ export async function runMatching(
         : 'Both users meet the selected preferences; explore interests together.',
     ];
 
-    await prisma.$transaction([
-      prisma.match.create({
+    await prisma.$transaction(async (tx) => {
+      const match = await tx.match.create({
         data: {
           user1Id: firstId,
           user2Id: secondId,
           status: MatchStatus.PENDING,
+          user1Accepted: false,
+          user2Accepted: false,
           compatibilityScore,
           sharedInterests,
           matchReasons,
         },
-      }),
-      prisma.matchmakingRequest.updateMany({
+      });
+
+      await tx.matchmakingRequest.updateMany({
         where: {
           id: { in: [first.id, second.id] },
           status: MatchmakingRequestStatus.PENDING,
         },
         data: { status: MatchmakingRequestStatus.MATCHED },
-      }),
-    ]);
+      });
+
+      await tx.notification.createMany({
+        data: [
+          {
+            userId: firstId,
+            type: 'MATCH_REQUEST',
+            title: 'You have a new match!',
+            message:
+              'You have been matched with someone. View their profile and accept or decline the match.',
+            matchId: match.id,
+          },
+          {
+            userId: secondId,
+            type: 'MATCH_REQUEST',
+            title: 'You have a new match!',
+            message:
+              'You have been matched with someone. View their profile and accept or decline the match.',
+            matchId: match.id,
+          },
+        ],
+      });
+    });
 
     previousPairs.add([firstId, secondId].sort().join(':'));
 
@@ -259,6 +284,135 @@ export async function runMatching(
     matched: matchedUsers,
     unmatched: eligibleCandidates.length - matchedUsers,
   };
+}
+
+export async function respondToMatch(
+  matchId: string,
+  userId: string,
+  accept: boolean,
+) {
+  return prisma.$transaction(
+    async (tx) => {
+      const match = await tx.match.findUnique({
+        where: { id: matchId },
+      });
+
+      if (!match) {
+        throw new Error('Match not found');
+      }
+
+      if (
+        match.user1Id !== userId &&
+        match.user2Id !== userId
+      ) {
+        throw new Error('Not authorized to respond to this match');
+      }
+
+      if (match.status !== MatchStatus.PENDING) {
+        throw new Error('This match is no longer pending');
+      }
+
+      const isUser1 = match.user1Id === userId;
+      const partnerId = isUser1 ? match.user2Id : match.user1Id;
+
+      if (!accept) {
+        const endedMatch = await tx.match.update({
+          where: { id: matchId },
+          data: {
+            status: MatchStatus.ENDED,
+            endedAt: new Date(),
+            endedBy: userId,
+            endReason: 'Match declined by user',
+          },
+        });
+
+        await tx.notification.create({
+          data: {
+            userId: partnerId,
+            type: 'MATCH_DECLINED',
+            title: 'Match request declined',
+            message:
+              'The other person declined this match request.',
+            matchId,
+          },
+        });
+
+        return {
+          match: endedMatch,
+          accepted: false,
+          activated: false,
+          message: 'Match declined successfully',
+        };
+      }
+
+      const user1Accepted = isUser1
+        ? true
+        : match.user1Accepted;
+
+      const user2Accepted = isUser1
+        ? match.user2Accepted
+        : true;
+
+      const bothAccepted = user1Accepted && user2Accepted;
+
+      const updatedMatch = await tx.match.update({
+        where: { id: matchId },
+        data: {
+          user1Accepted,
+          user2Accepted,
+          status: bothAccepted
+            ? MatchStatus.ACTIVE
+            : MatchStatus.PENDING,
+        },
+      });
+
+      if (bothAccepted) {
+        await tx.notification.createMany({
+          data: [
+            {
+              userId: match.user1Id,
+              type: 'MATCH_CONFIRMED',
+              title: 'Your match is confirmed!',
+              message:
+                'Both of you accepted the match. You can now send a chat request.',
+              matchId,
+            },
+            {
+              userId: match.user2Id,
+              type: 'MATCH_CONFIRMED',
+              title: 'Your match is confirmed!',
+              message:
+                'Both of you accepted the match. You can now send a chat request.',
+              matchId,
+            },
+          ],
+        });
+      } else {
+        await tx.notification.create({
+          data: {
+            userId: partnerId,
+            type: 'MATCH_ACCEPTED',
+            title: 'Your match accepted!',
+            message:
+              'The other person accepted your match request. Accept it too to confirm the match.',
+            matchId,
+          },
+        });
+      }
+
+      return {
+        match: updatedMatch,
+        accepted: true,
+        activated: bothAccepted,
+        message: bothAccepted
+          ? 'Both users accepted. Match is now active.'
+          : 'You accepted the match. Waiting for the other person.',
+      };
+    },
+    {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    },
+  );
 }
 
 export async function resetAllMatches(): Promise<number> {
@@ -323,6 +477,7 @@ export async function endMatch(
   });
 
   if (!match) throw new Error('Match not found');
+
   if (match.status === MatchStatus.ENDED) {
     throw new Error('Match already ended');
   }
@@ -343,6 +498,22 @@ export async function endMatch(
 }
 
 export async function activateMatch(matchId: string) {
+  const match = await prisma.match.findUnique({
+    where: { id: matchId },
+  });
+
+  if (!match) {
+    throw new Error('Match not found');
+  }
+
+  if (!match.user1Accepted || !match.user2Accepted) {
+    throw new Error('Both users must accept before activating a match');
+  }
+
+  if (match.status === MatchStatus.ENDED) {
+    throw new Error('An ended match cannot be activated');
+  }
+
   return prisma.match.update({
     where: { id: matchId },
     data: { status: MatchStatus.ACTIVE },

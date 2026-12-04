@@ -1,3 +1,4 @@
+
 import fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
@@ -10,11 +11,14 @@ import { chatRoutes } from './routes/chat.js';
 import { messageRoutes } from './routes/message.js';
 import { safetyRoutes } from './routes/safety.js';
 import { adminRoutes } from './routes/admin.js';
+import { notificationRoutes } from './routes/notifications.js';
 import { expireOldRequests } from './services/chat.js';
 import { prisma } from './utils/prisma.js';
 
 const app = fastify({
-  logger: process.env.NODE_ENV !== 'production' ? { transport: { target: 'pino-pretty' } } : true,
+  logger: process.env.NODE_ENV !== 'production'
+    ? { transport: { target: 'pino-pretty' } }
+    : true,
 });
 
 // Register plugins
@@ -35,12 +39,16 @@ await app.register(rateLimit, {
 });
 
 // Health check
-app.get('/health', async () => ({ status: 'ok', timestamp: new Date().toISOString() }));
+app.get('/health', async () => ({
+  status: 'ok',
+  timestamp: new Date().toISOString(),
+}));
 
 // API routes
 await app.register(authRoutes, { prefix: '/api/auth' });
 await app.register(userRoutes, { prefix: '/api/users' });
 await app.register(matchingRoutes, { prefix: '/api/matching' });
+await app.register(notificationRoutes, { prefix: '/api/notifications' });
 await app.register(chatRoutes, { prefix: '/api/chat' });
 await app.register(messageRoutes, { prefix: '/api/messages' });
 await app.register(safetyRoutes, { prefix: '/api/safety' });
@@ -49,10 +57,17 @@ await app.register(adminRoutes, { prefix: '/api/admin' });
 // Error handler
 app.setErrorHandler((error, request, reply) => {
   app.log.error(error);
+
   if (error.validation) {
-    return reply.status(400).send({ error: 'Validation error', details: error.validation });
+    return reply.status(400).send({
+      error: 'Validation error',
+      details: error.validation,
+    });
   }
-  return reply.status(500).send({ error: 'Internal server error' });
+
+  return reply.status(500).send({
+    error: 'Internal server error',
+  });
 });
 
 // Setup Socket.io
@@ -65,7 +80,7 @@ setInterval(async () => {
   } catch (error) {
     app.log.error({ err: error }, 'Failed to expire old requests');
   }
-}, 60 * 60 * 1000); // Every hour
+}, 60 * 60 * 1000);
 
 // Graceful shutdown
 const shutdown = async () => {

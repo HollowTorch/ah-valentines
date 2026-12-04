@@ -1,3 +1,4 @@
+
 import { prisma } from '../utils/prisma.js';
 import { ReportStatus, MatchStatus } from '@prisma/client';
 
@@ -39,7 +40,12 @@ export async function getStats() {
   };
 }
 
-export async function getUsers(filters: { page: number; limit: number; search?: string; status?: string }) {
+export async function getUsers(filters: {
+  page: number;
+  limit: number;
+  search?: string;
+  status?: string;
+}) {
   const where: any = {};
 
   if (filters.search) {
@@ -65,7 +71,19 @@ export async function getUsers(filters: { page: number; limit: number; search?: 
         suspendedAt: true,
         suspendedReason: true,
         createdAt: true,
-        _count: { select: { matchesAsUser1: true, matchesAsUser2: true, sentRequests: true, messages: true } },
+        profile: {
+          select: {
+            avatarUrl: true,
+          },
+        },
+        _count: {
+          select: {
+            matchesAsUser1: true,
+            matchesAsUser2: true,
+            sentRequests: true,
+            messages: true,
+          },
+        },
       },
       orderBy: { createdAt: 'desc' },
       skip: (filters.page - 1) * filters.limit,
@@ -108,8 +126,13 @@ export async function unsuspendUser(userId: string) {
   });
 }
 
-export async function getMatches(filters: { page: number; limit: number; status?: string }) {
+export async function getMatches(filters: {
+  page: number;
+  limit: number;
+  status?: string;
+}) {
   const where: any = {};
+
   if (filters.status && filters.status !== 'all') {
     where.status = filters.status;
   }
@@ -134,15 +157,22 @@ export async function getMatches(filters: { page: number; limit: number; status?
 export async function endMatchAdmin(matchId: string, adminId: string, reason: string) {
   return prisma.match.update({
     where: { id: matchId },
-    data: { status: MatchStatus.ENDED, endedAt: new Date(), endedBy: adminId, endReason: reason },
+    data: {
+      status: MatchStatus.ENDED,
+      endedAt: new Date(),
+      endedBy: adminId,
+      endReason: reason,
+    },
   });
 }
 
 export async function getSettings() {
   let settings = await prisma.eventSettings.findUnique({ where: { id: 'singleton' } });
+
   if (!settings) {
     settings = await prisma.eventSettings.create({ data: { id: 'singleton' } });
   }
+
   return settings;
 }
 

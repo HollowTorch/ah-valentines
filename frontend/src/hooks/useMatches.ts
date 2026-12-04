@@ -1,6 +1,8 @@
+
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
 
+// Match status
 export function useMatchStatus() {
   return useQuery({
     queryKey: ['matchStatus'],
@@ -10,7 +12,6 @@ export function useMatchStatus() {
   });
 }
 
-// Alias for useMatchStatus
 export const useMatches = useMatchStatus;
 
 export function useMatchedUsers() {
@@ -30,6 +31,7 @@ export function useMatch(matchId: string) {
   });
 }
 
+// Request a match
 export function useRequestMatch() {
   const queryClient = useQueryClient();
 
@@ -38,15 +40,47 @@ export function useRequestMatch() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['matchStatus'] });
       queryClient.invalidateQueries({ queryKey: ['matchedUsers'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      queryClient.invalidateQueries({ queryKey: ['unreadNotificationCount'] });
     },
   });
 }
 
+// Accept or decline a match request
+export function useRespondToMatch() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      matchId,
+      accept,
+    }: {
+      matchId: string;
+      accept: boolean;
+    }) => api.respondToMatch(matchId, accept),
+
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['matchStatus'] });
+      queryClient.invalidateQueries({ queryKey: ['matchedUsers'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      queryClient.invalidateQueries({ queryKey: ['unreadNotificationCount'] });
+    },
+  });
+}
+
+// End a match
 export function useEndMatch() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ matchId, reason }: { matchId: string; reason?: string }) => api.endMatch(matchId, reason),
+    mutationFn: ({
+      matchId,
+      reason,
+    }: {
+      matchId: string;
+      reason?: string;
+    }) => api.endMatch(matchId, reason),
+
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['matchStatus'] });
       queryClient.invalidateQueries({ queryKey: ['matchedUsers'] });
@@ -54,6 +88,53 @@ export function useEndMatch() {
   });
 }
 
+// Notifications
+export function useNotifications() {
+  return useQuery({
+    queryKey: ['notifications'],
+    queryFn: () => api.getNotifications(),
+    staleTime: 30 * 1000,
+    refetchInterval: 30 * 1000,
+  });
+}
+
+export function useUnreadNotificationCount() {
+  return useQuery({
+    queryKey: ['unreadNotificationCount'],
+    queryFn: () => api.getUnreadNotificationCount(),
+    staleTime: 15 * 1000,
+    refetchInterval: 30 * 1000,
+  });
+}
+
+export function useMarkNotificationRead() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (notificationId: string) =>
+      api.markNotificationRead(notificationId),
+
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      queryClient.invalidateQueries({ queryKey: ['unreadNotificationCount'] });
+    },
+  });
+}
+
+export function useMarkAllNotificationsRead() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: () => api.markAllNotificationsRead(),
+
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      queryClient.invalidateQueries({ queryKey: ['unreadNotificationCount'] });
+    },
+  });
+}
+
+// Existing chat-request workflow — kept separate from match acceptance
 export function useChatRequests() {
   return useQuery({
     queryKey: ['chatRequests'],
@@ -83,14 +164,20 @@ export function useSendChatRequest() {
   });
 }
 
-// Alias for useSendChatRequest
 export const useRequestChat = useSendChatRequest;
 
 export function useRespondToChatRequest() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ requestId, accept }: { requestId: string; accept: boolean }) => api.respondToChatRequest(requestId, accept),
+    mutationFn: ({
+      requestId,
+      accept,
+    }: {
+      requestId: string;
+      accept: boolean;
+    }) => api.respondToChatRequest(requestId, accept),
+
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['chatRequests'] });
       queryClient.invalidateQueries({ queryKey: ['sentChatRequests'] });

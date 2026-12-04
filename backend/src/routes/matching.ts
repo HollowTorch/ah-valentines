@@ -17,6 +17,7 @@ import {
   getUserMatch,
   getMatchById,
   endMatch,
+  respondToMatch,
 } from '../services/matching.js';
 
 const matchingPreferenceSchema = z.object({
@@ -32,6 +33,10 @@ const matchingPreferenceSchema = z.object({
     path: ['minAge'],
   },
 );
+
+const matchResponseSchema = z.object({
+  accept: z.boolean(),
+});
 
 export async function matchingRoutes(fastify: FastifyInstance) {
   // User: Get private matching preferences
@@ -106,7 +111,7 @@ export async function matchingRoutes(fastify: FastifyInstance) {
     if (existingMatch) {
       return {
         match: existingMatch,
-        message: 'You already have an active match',
+        message: 'You already have an active or pending match',
       };
     }
 
@@ -158,6 +163,46 @@ export async function matchingRoutes(fastify: FastifyInstance) {
     return { match };
   });
 
+  // User: Accept or decline a pending match
+  fastify.post('/:matchId/respond', { preHandler: authMiddleware }, async (request, reply) => {
+    const { matchId } = request.params as { matchId: string };
+
+    const parsed = matchResponseSchema.safeParse(request.body);
+
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: 'A boolean accept value is required',
+      });
+    }
+
+    try {
+      const result = await respondToMatch(
+        matchId,
+        request.user!.userId,
+        parsed.data.accept,
+      );
+
+      return result;
+    } catch (error) {
+      const message = error instanceof Error
+        ? error.message
+        : 'Unable to respond to match';
+
+      if (message === 'Match not found') {
+        return reply.code(404).send({ error: message });
+      }
+
+      if (
+        message === 'Not authorized to respond to this match' ||
+        message === 'This match is no longer pending'
+      ) {
+        return reply.code(403).send({ error: message });
+      }
+
+      throw error;
+    }
+  });
+
   // Admin: Run matchmaking
   fastify.post('/admin/run', { preHandler: adminMiddleware }, async () => {
     const result = await runMatching();
@@ -175,19 +220,21 @@ export async function matchingRoutes(fastify: FastifyInstance) {
   });
 
   // Get match by ID (only for participating users)
-  fastify.get('/:matchId', { preHandler: authMiddleware }, async (request) => {
+  fastify.get('/:matchId', { preHandler: authMiddleware }, async (request, reply) => {
     const { matchId } = request.params as { matchId: string };
     const match = await getMatchById(matchId);
 
     if (!match) {
-      return { match: null };
+      return reply.code(404).send({ match: null });
     }
 
     if (
       match.user1.id !== request.user!.userId &&
       match.user2.id !== request.user!.userId
     ) {
-      return { match: null };
+      return reply.code(403).send({
+        error: 'You are not authorized to view this match',
+      });
     }
 
     return { match };
