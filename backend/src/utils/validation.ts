@@ -23,7 +23,10 @@ export const loginSchema = z.object({
 export const profileUpdateSchema = z.object({
   bio: z.string().max(500, 'Bio must be at most 500 characters').optional(),
   interests: z.array(z.string().max(30)).max(10, 'Maximum 10 interests').optional(),
-  avatarUrl: z.string().url('Invalid avatar URL').optional(),
+  avatarUrl: z.preprocess(
+    (value) => value === '' ? undefined : value,
+    z.string().url('Invalid avatar URL').optional()
+  ),
 });
 
 export const chatRequestSchema = z.object({
