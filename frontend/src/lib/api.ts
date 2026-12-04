@@ -271,10 +271,10 @@ class ApiClient {
   }
 
   // Admin
-  async getAdminStats() {
-    const response = await this.client.get('/api/admin/stats');
-    return response.data;
-  }
+ async getAdminStats() {
+  const response = await this.client.get('/api/admin/stats');
+  return response.data.stats ?? response.data;
+}
 
   async getAdminUsers(params: { page: number; limit: number; search?: string; status?: string }) {
     const response = await this.client.get('/api/admin/users', { params });
@@ -326,10 +326,10 @@ class ApiClient {
     return response.data;
   }
 
-  async runMatching() {
-    const response = await this.client.post('/api/admin/matching/run');
-    return response.data;
-  }
+ async runMatching() {
+  const response = await this.client.post('/api/matching/admin/run', {});
+  return response.data;
+}
 
   getWsUrl(): string {
     return WS_URL;
