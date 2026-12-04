@@ -1,3 +1,4 @@
+
 import { Outlet, Link, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import { useCurrentUser, useLogout } from '../../hooks/useAuth';
@@ -9,20 +10,19 @@ export default function Layout() {
   const { user: storeUser } = useAuthStore();
 
   const currentUser = user || storeUser;
-
   const isAdminRoute = location.pathname.startsWith('/admin');
 
   const navigation = [
-    { name: 'Dashboard', href: '/dashboard', icon: 'home' },
-    { name: 'Profile', href: '/profile', icon: 'user' },
+    { name: 'Dashboard', href: '/dashboard' },
+    { name: 'Profile', href: '/profile' },
   ];
 
   const adminNavigation = [
-    { name: 'Overview', href: '/admin', icon: 'chart' },
-    { name: 'Users', href: '/admin/users', icon: 'users' },
-    { name: 'Matches', href: '/admin/matches', icon: 'heart' },
-    { name: 'Reports', href: '/admin/reports', icon: 'flag' },
-    { name: 'Settings', href: '/admin/settings', icon: 'cog' },
+    { name: 'Overview', href: '/admin' },
+    { name: 'Users', href: '/admin/users' },
+    { name: 'Matches', href: '/admin/matches' },
+    { name: 'Reports', href: '/admin/reports' },
+    { name: 'Settings', href: '/admin/settings' },
   ];
 
   const handleLogout = async () => {
@@ -33,14 +33,23 @@ export default function Layout() {
     <div className="min-h-screen bg-valentine-50 dark:bg-valentine-950">
       {/* Header */}
       <header className="bg-white dark:bg-valentine-900 border-b border-valentine-200 dark:border-valentine-800 sticky top-0 z-40">
-        <nav className="container-main flex items-center justify-between h-16" aria-label="Main navigation">
-          <Link to={isAdminRoute ? '/admin' : '/dashboard'} className="flex items-center gap-2">
-            <span className="text-2xl font-display text-valentine-600 dark:text-valentine-400">♡</span>
+        <nav
+          className="container-main flex items-center justify-between h-16"
+          aria-label="Main navigation"
+        >
+          <Link
+            to={isAdminRoute ? '/admin' : '/dashboard'}
+            className="flex items-center gap-2"
+          >
+            <span className="text-2xl font-display text-valentine-600 dark:text-valentine-400">
+              ♡
+            </span>
             <span className="font-display text-xl font-semibold text-valentine-900 dark:text-valentine-100">
               AH Valentine's
             </span>
           </Link>
 
+          {/* Navigation */}
           <div className="hidden md:flex items-center gap-6">
             {(isAdminRoute ? adminNavigation : navigation).map((item) => (
               <Link
@@ -57,23 +66,32 @@ export default function Layout() {
             ))}
           </div>
 
-          <div className="flex items-center gap-4">
+          {/* Account Actions */}
+          <div className="flex items-center gap-3">
             {isAuthenticated && (
               <>
-                <Link
-                  to={isAdminRoute ? '/admin' : '/dashboard'}
-                  className="btn btn-primary hidden sm:inline-flex"
+                {/* Admin / User Mode Switch */}
+                {currentUser?.isAdmin && (
+                  <Link
+                    to={isAdminRoute ? '/dashboard' : '/admin'}
+                    className="btn btn-primary text-sm"
+                  >
+                    {isAdminRoute ? 'Switch to User' : 'Switch to Admin'}
+                  </Link>
+                )}
+
+                {/* Username */}
+                <span className="hidden sm:block text-sm text-valentine-600 dark:text-valentine-400">
+                  @{currentUser?.username}
+                </span>
+
+                {/* Logout */}
+                <button
+                  onClick={handleLogout}
+                  className="btn btn-ghost text-sm"
                 >
-                  {isAdminRoute ? 'Admin Panel' : 'Dashboard'}
-                </Link>
-                <div className="flex items-center gap-3">
-                  <span className="hidden sm:block text-sm text-valentine-600 dark:text-valentine-400">
-                    @{currentUser?.username}
-                  </span>
-                  <button onClick={handleLogout} className="btn btn-ghost text-sm">
-                    Logout
-                  </button>
-                </div>
+                  Logout
+                </button>
               </>
             )}
           </div>
