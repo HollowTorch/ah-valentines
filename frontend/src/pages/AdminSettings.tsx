@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAdminSettings, useUpdateAdminSettings } from '../hooks/useAdmin';
 
 export default function AdminSettings() {
@@ -14,14 +14,16 @@ export default function AdminSettings() {
   });
 
   // Update form when settings load
-  if (settings) {
-    setFormData({
-      registrationOpen: settings.registrationOpen,
-      matchingEnabled: settings.matchingEnabled,
-      maxMatchesPerUser: settings.maxMatchesPerUser,
-      chatRequestExpiry: settings.chatRequestExpiry,
-    });
-  }
+  useEffect(() => {
+    if (settings) {
+      setFormData({
+        registrationOpen: settings.registrationOpen,
+        matchingEnabled: settings.matchingEnabled,
+        maxMatchesPerUser: settings.maxMatchesPerUser,
+        chatRequestExpiry: settings.chatRequestExpiry,
+      });
+    }
+  }, [settings]);
 
   const handleChange = (field: string, value: boolean | number) => {
     setFormData(prev => ({ ...prev, [field]: value }));
